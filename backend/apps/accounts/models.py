@@ -36,6 +36,8 @@ class User(AbstractBaseUser):
         ("student", "Student"),
         ("coordinator", "LEAP Coordinator"),
         ("supervisor", "Academic Supervisor"),
+        ("organization", "Host Organization"),
+        ("admin", "University Administrator"),
     )
     ACCOUNT_STATUS_CHOICES = (
         ("pending", "Pending"),

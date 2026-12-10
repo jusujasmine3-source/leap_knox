@@ -20,6 +20,7 @@ import type {
   InternshipReport,
   Opportunity,
   Placement,
+  Role,
   Student,
 } from "@/lib/types/models";
 
@@ -187,10 +188,28 @@ function isAccountStatus(value: unknown): value is NonNullable<AnyUser["accountS
   return value === "pending" || value === "approved" || value === "rejected" || value === "suspended";
 }
 
+function unsupported(feature: string): never {
+  throw new ApiError(
+    503,
+    `${feature} is unavailable because the protected database schema does not support it.`,
+  );
+}
+
+function isOrganizationOrAdminRole(role: unknown): role is "organization" | "admin" {
+  return role === "organization" || role === "admin";
+}
+
 function adaptUser(value: unknown): AnyUser {
   if (!isRecord(value)) throw new ApiError(502, "The server returned an invalid user.");
   const role = value.role;
-  if (role !== "student" && role !== "coordinator" && role !== "supervisor") {
+  const validRoles: Role[] = [
+    "student",
+    "coordinator",
+    "supervisor",
+    "organization",
+    "admin",
+  ];
+  if (!validRoles.includes(role as Role)) {
     throw new ApiError(403, "This account role is not supported by the approved database schema.");
   }
   if (!isAccountStatus(value.accountStatus)) {
@@ -231,19 +250,18 @@ function adaptUser(value: unknown): AnyUser {
   if (role === "coordinator") {
     return { ...base, role, staffDepartment: nullableString(value, "staffDepartment") };
   }
-  return {
-    ...base,
-    role,
-    staffDepartment: nullableString(value, "staffDepartment"),
-    position: nullableString(value, "position"),
-  };
-}
-
-function unsupported(feature: string): never {
-  throw new ApiError(
-    503,
-    `${feature} is unavailable because the protected database schema does not support it.`,
-  );
+  if (role === "supervisor") {
+    return { ...base, role, staffDepartment: nullableString(value, "staffDepartment"), position: nullableString(value, "position") };
+  }
+  if (isOrganizationOrAdminRole(role)) {
+    return {
+      ...base,
+      role,
+      organizationProfileId: nullableString(value, "organizationProfileId") ?? "",
+    };
+  }
+  // Exhaustiveness guard: unreachable due to validRoles check above.
+  throw new ApiError(502, "The server returned an invalid user role.");
 }
 
 function mapOpportunity(value: unknown): Opportunity {

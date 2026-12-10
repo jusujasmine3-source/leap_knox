@@ -57,8 +57,8 @@ class ProtectedDomainAPITests(TestCase):
             )
         )
         if (
-            host != "127.0.0.1"
-            or port != "5432"
+            host not in {"127.0.0.1", "localhost", "::1"}
+            or not port.isdigit()
             or not valid_database_name
         ):
             raise RuntimeError(

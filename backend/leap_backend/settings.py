@@ -22,11 +22,59 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
-if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured("DJANGO_SECRET_KEY is required when DEBUG is false.")
-    SECRET_KEY = "development-only-unsafe-secret-key"
+
+
+def _env_int(name, default):
+    raw = os.getenv(name, str(default))
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ImproperlyConfigured(f"{name} must be an integer.") from exc
+
+
+# Placeholder secrets that must never be accepted outside local development.
+# The patterns catch the values published in .env.example and common
+# tutorial defaults; the minimum length catches weak operator choices.
+_PLACEHOLDER_SECRET_PATTERNS = (
+    "replace-with",
+    "change-this",
+    "placeholder",
+    "example-secret",
+    "your-secret-key",
+    "django-insecure",
+    "development-only-unsafe",
+    "local-test-only",
+)
+
+
+def validate_secret_key(value, *, debug):
+    """Reject missing, placeholder, or too-short secrets in production.
+
+    Returns the validated value. Kept as a pure function so configuration
+    tests can exercise it without rebuilding the whole settings module.
+    """
+    if not value:
+        if not debug:
+            raise ImproperlyConfigured(
+                "DJANGO_SECRET_KEY is required when DEBUG is false."
+            )
+        return "development-only-unsafe-secret-key"
+    if not debug:
+        lowered = value.lower()
+        if any(pattern in lowered for pattern in _PLACEHOLDER_SECRET_PATTERNS):
+            raise ImproperlyConfigured(
+                "DJANGO_SECRET_KEY must not be a known placeholder value. "
+                "Generate a long random secret for production."
+            )
+        if len(value) < 32:
+            raise ImproperlyConfigured(
+                "DJANGO_SECRET_KEY must be at least 32 characters when "
+                "DEBUG is false."
+            )
+    return value
+
+
+SECRET_KEY = validate_secret_key(os.getenv("DJANGO_SECRET_KEY", ""), debug=DEBUG)
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -53,6 +101,7 @@ INSTALLED_APPS = [
     'django_filters',
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
     'apps.accounts.apps.AccountsConfig',
     'apps.academics.apps.AcademicsConfig',
@@ -174,7 +223,9 @@ if database_url:
             ("host", host),
             ("database name", database_name),
             ("username", username),
-            ("password", password),
+            # An explicitly present but empty password (the ":" check above
+            # already ran) is valid for trust-auth local clusters; the test
+            # settings always build DATABASE_URL with a password segment.
         )
         if not value
     ]
@@ -194,7 +245,7 @@ if database_url:
             "PASSWORD": password or os.getenv("DB_PASSWORD", ""),
             "HOST": host or os.getenv("DB_HOST", "localhost"),
             "PORT": port,
-            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_MAX_AGE": _env_int("DB_CONN_MAX_AGE", 60),
             "OPTIONS": {"sslmode": sslmode},
         }
     }
@@ -228,7 +279,7 @@ elif os.getenv("POSTGRES_DB"):
             "PASSWORD": postgres_password,
             "HOST": postgres_host,
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
-            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_MAX_AGE": _env_int("DB_CONN_MAX_AGE", 60),
             "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require")},
         }
     }
@@ -252,6 +303,30 @@ else:
         )
 
 
+# Authoritative migration strategy (see docs/schema-reconciliation.md):
+# the domain tables are unmanaged models owned by the external PostgreSQL
+# schema. Django migrations in this repository must never create, alter,
+# or drop them. Only the custom user table (needed by auth) and framework
+# apps (contenttypes, auth, sessions, simplejwt blacklist, ...) use real
+# migrations. The legacy per-app migration directories are quarantined:
+# they predate the unmanaged models, describe a superseded UUID schema,
+# and are disabled here rather than deleted until the external schema
+# owner approves their removal.
+MIGRATION_MODULES = {
+    "accounts": "apps.accounts.supabase_migrations",
+    "academics": None,
+    "organizations": None,
+    "opportunities": None,
+    "applications": None,
+    "placements": None,
+    "supervision": None,
+    "reports": None,
+    "notifications": None,
+    "administration": None,
+    "analytics": None,
+}
+
+
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
@@ -261,6 +336,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': 12},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
@@ -324,12 +400,18 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Digital LEAP Internship Management API",
     "DESCRIPTION": "Role-based REST API for the Digital LEAP system",
     "VERSION": "1.0.0",
+    # The OpenAPI document describes protected endpoints; never serve it
+    # to anonymous callers in any environment.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
 }
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": False,
+    # Refresh tokens are single-use: presenting one issues a new pair and
+    # blacklists the presented token (see accounts.views.RefreshView).
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 AUTHENTICATION_BACKENDS = (
@@ -358,7 +440,7 @@ CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "Lax")
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", str(not DEBUG)).lower() == "true"
-SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000" if not DEBUG else "0"))
+SECURE_HSTS_SECONDS = _env_int("SECURE_HSTS_SECONDS", 31536000 if not DEBUG else 0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -366,12 +448,58 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
 
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_PORT = _env_int("EMAIL_PORT", 587)
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_TIMEOUT = _env_int("EMAIL_TIMEOUT", 10)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "")
 PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", "")
+# Password-reset links expire after one hour by default.
+PASSWORD_RESET_TIMEOUT = _env_int("PASSWORD_RESET_TIMEOUT", 3600)
+
+# Behind a TLS-terminating reverse proxy, tell Django which header carries
+# the original scheme, e.g. SECURE_PROXY_SSL_HEADER=HTTP_X_FORWARDED_PROTO,https
+_proxy_ssl_header = os.getenv("SECURE_PROXY_SSL_HEADER", "")
+if _proxy_ssl_header:
+    _parts = [part.strip() for part in _proxy_ssl_header.split(",", 1)]
+    if len(_parts) != 2 or not all(_parts):
+        raise ImproperlyConfigured(
+            "SECURE_PROXY_SSL_HEADER must look like 'HTTP_X_FORWARDED_PROTO,https'."
+        )
+    SECURE_PROXY_SSL_HEADER = (_parts[0], _parts[1])
+else:
+    SECURE_PROXY_SSL_HEADER = None
+
+# Failed-login lockout counters live in the cache. The default locmem cache
+# is per-process; deployments with multiple workers should point this at a
+# shared backend (for example Redis) via Django's cache configuration.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    }
+}
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "root": {"handlers": ["console"], "level": os.getenv("DJANGO_LOG_LEVEL", "INFO")},
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

@@ -264,7 +264,9 @@ class StudentProfileUpdateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255, required=False)
     phone = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
     programme = serializers.CharField(max_length=255, required=False)
-    department = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
+    # department is intentionally NOT editable by the student: it is an
+    # authorization-relevant field that only the coordinator/administrator
+    # may change through the account-approval and user-management workflows.
     year_of_study = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     academic_level = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
 
@@ -314,12 +316,12 @@ class StudentViewSet(viewsets.ModelViewSet):
                 student.save(update_fields=tuple(user_fields))
             profile_fields = {
                 key: value for key, value in values.items()
-                if key in {"programme", "department", "year_of_study", "academic_level"}
+                if key in {"programme", "year_of_study", "academic_level"}
             }
             if profile_fields:
                 profile = student.student_profile
                 for key, value in profile_fields.items():
-                    if key in {"department", "academic_level"} and value == "":
+                    if key == "academic_level" and value == "":
                         value = None
                     setattr(profile, key, value)
                 profile.save(update_fields=tuple(profile_fields))
