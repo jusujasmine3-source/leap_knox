@@ -1,0 +1,41 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+**/*.pem
+**/*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+media/
+
+# Django local database
+backend/db.sqlite3
+backend/*.sqlite3
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+coverage/
+npm-debug.log*
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local logs and tool artifacts
+*.log
+test-out.txt
+dev-verify.meta.txt
+*.tsbuildinfo

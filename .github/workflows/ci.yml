@@ -1,0 +1,118 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Django + PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: digital_leap_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d digital_leap_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DIGITAL_LEAP_TEST_DATABASE_HOST: "127.0.0.1"
+      DIGITAL_LEAP_TEST_DATABASE_PORT: "5432"
+      DIGITAL_LEAP_TEST_DATABASE_NAME: "digital_leap_test"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: python -m pip install -r requirements.txt
+
+      - name: Check installed dependencies
+        working-directory: backend
+        run: python -m pip check
+
+      - name: Compile Python sources
+        working-directory: backend
+        run: python -m compileall -q apps leap_backend
+
+      - name: Django system check (test settings)
+        working-directory: backend
+        run: python manage.py check --settings=leap_backend.test_settings
+
+      - name: Run PostgreSQL test suite
+        working-directory: backend
+        run: >-
+          python manage.py test
+          apps.accounts.test_postgres_api
+          apps.accounts.test_api
+          apps.applications.test_workflows
+          apps.accounts.tests
+          --settings=leap_backend.test_settings
+          --noinput
+
+  frontend:
+    name: Frontend (Next.js, Node 26)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: TypeScript validation
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Vitest tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Production build
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_MODE: http
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+        run: npm run build
+
+      - name: Dependency audit
+        working-directory: frontend
+        run: npm audit
