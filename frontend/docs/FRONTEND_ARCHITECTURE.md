@@ -69,10 +69,10 @@ frontend/
 ## 3. API Boundary (`client.ts`)
 
 `client.ts` reads `NEXT_PUBLIC_API_MODE`:
-- `"mock"` (default): uses `mockDb` — fully functional in-memory adapter with 220ms simulated latency.
-- `"http"`: uses `httpApi` — currently a `Proxy` that throws `ApiError(501, "HTTP API mode is not implemented yet")`. The backend developer implements real `fetch` calls here with `credentials: "include"`.
+- `"http"` is the default and production mode; it sends authenticated requests to Django with `credentials: "include"`.
+- `"mock"` is retained only for isolated unit tests and legacy demonstrations. It must not be used by the real application deployment.
 
-The exported `api` surface is identical in both modes, so **no UI changes are required** when switching to the real backend.
+The exported `api` surface is shared by the UI; HTTP mode is the only persistent integration mode.
 
 ## 4. Authentication Architecture
 

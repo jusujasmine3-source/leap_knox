@@ -390,13 +390,10 @@ Copy `.env.example` to `.env.local` and adjust:
 # Digital LEAP Internship Management System — Environment Variables
 # Copy this file to .env.local and adjust values as needed.
 
-# API mode: "mock" (in-memory adapter, default) or "http" (Django REST backend)
-# When set to "http", implement the HTTP branch in src/lib/api/client.ts
-NEXT_PUBLIC_API_MODE=mock
-
-# Optional: Show demo credentials on the login page (default: true in development)
-# Set to "false" in production to hide demo account information.
-NEXT_PUBLIC_SHOW_DEMO_CREDS=true
+# API mode: use HTTP for Django REST integration
+NEXT_PUBLIC_API_MODE=http
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
+NEXT_PUBLIC_SHOW_DEMO_CREDS=false
 ```
 
 **Notes:**
@@ -436,7 +433,7 @@ Run all four before handing off or after integrating the backend.
 
 ## 15. Known Limitations
 
-- **Mock data only:** All data is served by the in-memory adapter; nothing persists across refreshes until the backend is connected.
+- **HTTP integration:** Production and normal local operation use the Django HTTP API. Mock adapter behavior is test/development-only and must not be used as evidence of persistence.
 - **Visit recording form:** The supervisor "Record Visit" dialog shows a placeholder ("Visit recording form coming in next iteration") — the create visit API exists in the mock adapter but the form UI is not yet wired.
 - **Opportunity creation:** Coordinators/organizations can publish/close opportunities but there is no create-opportunity form in this iteration (the `opportunitiesApi.create` method exists in the mock adapter).
 - **Assessment save:** The supervisor assessment dialog shows a demo toast ("Assessment saved (demo)") — the `assessmentsApi.upsert` method exists in the mock adapter but the dialog does not yet call it.
