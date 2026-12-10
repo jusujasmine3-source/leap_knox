@@ -1,66 +1,81 @@
+"""Disposable local PostgreSQL settings for automated tests.
+
+Safety contract (enforced below, fail-closed):
+
+- the database host must be a loopback address;
+- the database name must be ``digital_leap_test`` (Django creates
+  ``test_<name>`` databases, optionally with a ``_<suffix>`` for parallel
+  runs);
+- credentials come from ``DIGITAL_LEAP_TEST_DATABASE_USER`` /
+  ``DIGITAL_LEAP_TEST_DATABASE_PASSWORD`` environment variables, never
+  from production configuration.
+
+A properly configured local PostgreSQL (for example a throwaway cluster
+created with ``initdb -A trust`` on any loopback port) works without code
+changes. CI uses the same variables against its PostgreSQL service.
+
+This module deliberately inherits from ``leap_backend.settings`` instead
+of copying it, so test and production configuration cannot silently drift
+apart. Only the test database, migration wiring, and the throwaway
+secret/debug flags are overridden.
+"""
+
 import os
-from datetime import timedelta
-from pathlib import Path
+from urllib.parse import quote
 
 from django.core.exceptions import ImproperlyConfigured
 
-from apps.accounts.database_safety import is_local_database_host
+TEST_DB_HOST = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_HOST", "127.0.0.1")
+TEST_DB_PORT = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_PORT", "5432")
+TEST_DB_NAME = os.environ.get(
+    "DIGITAL_LEAP_TEST_DATABASE_NAME", "digital_leap_test"
+)
+TEST_DB_USER = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_USER", "postgres")
+TEST_DB_PASSWORD = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_PASSWORD", "")
 
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-_DATABASE_HOST = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_HOST")
-_DATABASE_PORT = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_PORT")
-_DATABASE_NAME = os.environ.get("DIGITAL_LEAP_TEST_DATABASE_NAME")
-
-if (
-    _DATABASE_HOST != "127.0.0.1"
-    or not is_local_database_host(_DATABASE_HOST)
-    or _DATABASE_PORT != "5432"
-    or _DATABASE_NAME != "digital_leap_test"
+if TEST_DB_HOST not in {"127.0.0.1", "localhost", "::1"}:
+    raise ImproperlyConfigured(
+        "DIGITAL_LEAP_TEST_DATABASE_HOST must be a loopback address for tests."
+    )
+if not (
+    TEST_DB_NAME == "digital_leap_test"
+    or TEST_DB_NAME.startswith("digital_leap_test_")
 ):
     raise ImproperlyConfigured(
-        "Local tests require DIGITAL_LEAP_TEST_DATABASE_HOST=127.0.0.1, "
-        "DIGITAL_LEAP_TEST_DATABASE_PORT=5432, and "
-        "DIGITAL_LEAP_TEST_DATABASE_NAME=digital_leap_test."
+        "DIGITAL_LEAP_TEST_DATABASE_NAME must be digital_leap_test for tests."
+    )
+if not TEST_DB_PORT.isdigit():
+    raise ImproperlyConfigured(
+        "DIGITAL_LEAP_TEST_DATABASE_PORT must be a numeric port for tests."
     )
 
-SECRET_KEY = "local-test-only-not-a-secret"
+# These must be in place before leap_backend.settings is imported: the main
+# settings module fails closed on a missing secret when DEBUG is false, and a
+# DATABASE_URL inherited from the developer shell or a .env file must never
+# be able to redirect the test run at a real database.
+os.environ["DJANGO_DEBUG"] = "true"
+os.environ["DJANGO_SECRET_KEY"] = (
+    "local-test-only-secret-key-for-disposable-test-databases"
+)
+os.environ["DATABASE_URL"] = (
+    f"postgresql://{quote(TEST_DB_USER, safe='')}:{quote(TEST_DB_PASSWORD, safe='')}"
+    f"@{TEST_DB_HOST}:{TEST_DB_PORT}/{TEST_DB_NAME}"
+)
+os.environ.pop("LEAP_DATABASE_ACCESS", None)
+# The host guard above already forces a loopback address, so SSL would only
+# get in the way of a throwaway local cluster (which has no certificates).
+os.environ["DB_SSLMODE"] = "disable"
+
+from leap_backend.settings import *  # noqa: E402,F401,F403
+
 DEBUG = True
-ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
-INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
-    "corsheaders",
-    "django_filters",
-    "rest_framework",
-    "rest_framework_simplejwt",
-    "drf_spectacular",
-    "apps.accounts.apps.AccountsConfig",
-    "apps.academics.apps.AcademicsConfig",
-    "apps.organizations.apps.OrganizationsConfig",
-    "apps.opportunities.apps.OpportunitiesConfig",
-    "apps.applications.apps.ApplicationsConfig",
-    "apps.placements.apps.PlacementsConfig",
-    "apps.supervision.apps.SupervisionConfig",
-    "apps.reports.apps.ReportsConfig",
-    "apps.notifications.apps.NotificationsConfig",
-    "apps.administration.apps.AdministrationConfig",
-    "apps.analytics.apps.AnalyticsConfig",
-]
-
-# Test configuration must model the protected Supabase schema strategy:
-# Django owns framework tables, while project-domain tables are supplied by
-# the disposable test database and their legacy migration modules are disabled.
+# Domain tables are unmanaged models owned by the external (Supabase)
+# schema; the test harness fabricates them in the disposable database.
+# Only the custom user model needs real migrations so Django can set up
+# the auth tables it depends on. See docs/schema-reconciliation.md.
 MIGRATION_MODULES = {
-    # Test-only migration module: creates users physically so Django auth/admin
-    # migrations can resolve their swappable foreign-key dependencies.
-    # The production Supabase migration remains managed=False.
     "accounts": "apps.accounts.test_migrations",
     "academics": None,
     "organizations": None,
@@ -73,118 +88,3 @@ MIGRATION_MODULES = {
     "administration": None,
     "analytics": None,
 }
-
-MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",
-    "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
-]
-
-ROOT_URLCONF = "leap_backend.urls"
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
-    },
-]
-WSGI_APPLICATION = "leap_backend.wsgi.application"
-
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": _DATABASE_NAME,
-        "USER": "postgres",
-        "PASSWORD": "",
-        "HOST": _DATABASE_HOST,
-        "PORT": _DATABASE_PORT,
-        "CONN_MAX_AGE": 0,
-        "OPTIONS": {"sslmode": "disable"},
-    }
-}
-
-AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
-]
-LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
-
-STATIC_URL = "static/"
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
-AUTH_USER_MODEL = "accounts.User"
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-REST_FRAMEWORK = {
-    "DEFAULT_RENDERER_CLASSES": ("leap_backend.renderers.CamelCaseJSONRenderer",),
-    "DEFAULT_PARSER_CLASSES": ("leap_backend.parsers.CamelCaseJSONParser",),
-    "DEFAULT_AUTHENTICATION_CLASSES": ("apps.accounts.authentication.CookieJWTAuthentication",),
-    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_FILTER_BACKENDS": (
-        "django_filters.rest_framework.DjangoFilterBackend",
-        "rest_framework.filters.SearchFilter",
-        "rest_framework.filters.OrderingFilter",
-    ),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "EXCEPTION_HANDLER": "leap_backend.exceptions.api_exception_handler",
-    "DEFAULT_THROTTLE_CLASSES": (
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
-    ),
-    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "user": "1000/hour"},
-}
-SPECTACULAR_SETTINGS = {
-    "TITLE": "Digital LEAP Internship Management API",
-    "DESCRIPTION": "Role-based REST API for the Digital LEAP system",
-    "VERSION": "1.0.0",
-}
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": False,
-}
-AUTHENTICATION_BACKENDS = ("apps.accounts.authentication.EmailPasswordBackend",)
-
-CORS_ALLOWED_ORIGINS = []
-CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = []
-SESSION_COOKIE_SECURE = False
-SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SECURE = False
-CSRF_COOKIE_HTTPONLY = False
-CSRF_COOKIE_SAMESITE = "Lax"
-SECURE_SSL_REDIRECT = False
-SECURE_HSTS_SECONDS = 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = False
-SECURE_HSTS_PRELOAD = False
-SECURE_CONTENT_TYPE_NOSNIFF = True
-X_FRAME_OPTIONS = "DENY"
-SECURE_REFERRER_POLICY = "same-origin"
-
-EMAIL_HOST = "localhost"
-EMAIL_PORT = 25
-EMAIL_HOST_USER = ""
-EMAIL_HOST_PASSWORD = ""
-EMAIL_USE_TLS = False
-DEFAULT_FROM_EMAIL = "test@localhost"
-PASSWORD_RESET_URL = "http://127.0.0.1/reset"

@@ -34,6 +34,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Supervision", href: "/student/supervision", icon: ClipboardCheck },
     { label: "Reports", href: "/student/reports", icon: FileBarChart },
     { label: "Assessments", href: "/student/assessments", icon: Award },
+    { label: "Attendance", href: "/student/attendance", icon: Activity },
     { label: "My Profile", href: "/student/profile", icon: User },
   ],
   coordinator: [
@@ -50,6 +51,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   supervisor: [
     { label: "Dashboard", href: "/supervisor", icon: LayoutDashboard },
     { label: "My Students", href: "/supervisor/students", icon: GraduationCap },
+    { label: "Attendance", href: "/supervisor/attendance", icon: ClipboardCheck },
     { label: "Visits", href: "/supervisor/visits", icon: MapPin },
     { label: "Reports", href: "/supervisor/reports", icon: FileBarChart },
     { label: "Assessments", href: "/supervisor/assessments", icon: Award },
