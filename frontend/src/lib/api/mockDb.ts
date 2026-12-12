@@ -869,6 +869,15 @@ export const adminApi = {
     u.active = active;
     return clone(u);
   },
+  async createCoordinator(input: {
+    email: string;
+    password: string;
+    fullName: string;
+    department?: string;
+  }): Promise<AnyUser> {
+    await wait();
+    throw new ApiError(503, "Coordinator provisioning is not available through the in-memory demo adapter.");
+  },
   async departments(): Promise<Department[]> {
     await wait();
     return clone(db.departments);
