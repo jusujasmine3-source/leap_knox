@@ -648,8 +648,27 @@ const httpApi: typeof mockApi = {
     },
   },
   admin: {
-    listUsers: async () => unsupported("Administrator user management"),
-    setUserActive: async () => unsupported("Administrator account management"),
+    listUsers: async () =>
+      requestList("/admin/users/").then((v) => v.map(adaptUser) as AnyUser[]),
+    setUserActive: async (id, active) => {
+      const result = await request<unknown>(`/admin/users/${id}/set-account-status/`, {
+        method: "POST",
+        body: JSON.stringify({ account_status: active ? "approved" : "suspended" }),
+      });
+      return adaptUser(result) as AnyUser;
+    },
+    createCoordinator: async (input) => {
+      const result = await request<unknown>("/admin/coordinators/", {
+        method: "POST",
+        body: JSON.stringify({
+          email: input.email,
+          password: input.password,
+          full_name: input.fullName,
+          department: input.department,
+        }),
+      });
+      return adaptUser(result) as AnyUser;
+    },
     departments: async () => unsupported("Department catalogs"),
     programmes: async () => unsupported("Programme catalogs"),
   },
