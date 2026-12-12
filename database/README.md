@@ -32,4 +32,4 @@ DB_CONN_MAX_AGE=60
 
 No Supabase credentials or live database are included in this repository. Do not run migrations against a live Supabase database until credentials are explicitly supplied and the migration plan is reviewed.
 
-SQLite is only an explicit local fallback. Set `DJANGO_ALLOW_SQLITE_FALLBACK=true` with `DEBUG=true`; absence of database configuration otherwise raises `ImproperlyConfigured` at startup.
+SQLite fallback is disabled. Normal Django startup requires PostgreSQL configuration through `DATABASE_URL` or `DB_*` variables; missing configuration raises `ImproperlyConfigured`.

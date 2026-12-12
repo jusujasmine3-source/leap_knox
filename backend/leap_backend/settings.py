@@ -24,6 +24,32 @@ load_dotenv(BASE_DIR / ".env")
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 
 
+_selected_settings_module = os.getenv("DJANGO_SETTINGS_MODULE", "")
+if _selected_settings_module == "leap_backend.supabase_settings":
+    missing_supabase_configuration = []
+    if not os.getenv("DJANGO_SECRET_KEY", ""):
+        missing_supabase_configuration.append("DJANGO_SECRET_KEY")
+    if not os.getenv("DJANGO_ALLOWED_HOSTS", ""):
+        missing_supabase_configuration.append("DJANGO_ALLOWED_HOSTS")
+    database_url = os.getenv("DATABASE_URL", "")
+    if not database_url:
+        direct_database_fields = {
+            "DB_NAME": os.getenv("DB_NAME", ""),
+            "DB_USER": os.getenv("DB_USER", ""),
+            "DB_PASSWORD": os.getenv("DB_PASSWORD", ""),
+            "DB_HOST": os.getenv("DB_HOST", ""),
+        }
+        missing_supabase_configuration.extend(
+            name for name, value in direct_database_fields.items() if not value
+        )
+    if missing_supabase_configuration:
+        raise ImproperlyConfigured(
+            "Supabase configuration is incomplete. Missing: "
+            + ", ".join(missing_supabase_configuration)
+            + ". Set the values in backend/.env; no SQLite fallback is available."
+        )
+
+
 def _env_int(name, default):
     raw = os.getenv(name, str(default))
     try:
@@ -246,7 +272,51 @@ if database_url:
             "HOST": host or os.getenv("DB_HOST", "localhost"),
             "PORT": port,
             "CONN_MAX_AGE": _env_int("DB_CONN_MAX_AGE", 60),
-            "OPTIONS": {"sslmode": sslmode},
+            "OPTIONS": {
+                "sslmode": sslmode,
+                "connect_timeout": _env_int("DB_CONNECT_TIMEOUT", 10),
+            },
+        }
+    }
+elif os.getenv("DB_NAME"):
+    db_name = os.getenv("DB_NAME", "")
+    db_host = os.getenv("DB_HOST", "")
+    db_user = os.getenv("DB_USER", "")
+    db_password = os.getenv("DB_PASSWORD", "")
+    missing_db_parts = [
+        name
+        for name, value in (
+            ("DB_NAME", db_name),
+            ("DB_HOST", db_host),
+            ("DB_USER", db_user),
+            ("DB_PASSWORD", db_password),
+        )
+        if not value
+    ]
+    if missing_db_parts:
+        raise ImproperlyConfigured(
+            "DB_NAME configuration is incomplete: missing "
+            + ", ".join(missing_db_parts)
+            + "."
+        )
+    _require_local_or_explicit_database_host(db_host, "DB_HOST")
+    try:
+        db_port = int(os.getenv("DB_PORT", "5432"))
+    except ValueError as exc:
+        raise ImproperlyConfigured("DB_PORT must be an integer.") from exc
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": db_name,
+            "USER": db_user,
+            "PASSWORD": db_password,
+            "HOST": db_host,
+            "PORT": db_port,
+            "CONN_MAX_AGE": _env_int("DB_CONN_MAX_AGE", 60),
+            "OPTIONS": {
+                "sslmode": os.getenv("DB_SSLMODE", "require"),
+                "connect_timeout": _env_int("DB_CONNECT_TIMEOUT", 10),
+            },
         }
     }
 elif os.getenv("POSTGRES_DB"):
@@ -280,27 +350,19 @@ elif os.getenv("POSTGRES_DB"):
             "HOST": postgres_host,
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": _env_int("DB_CONN_MAX_AGE", 60),
-            "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require")},
+            "OPTIONS": {
+                "sslmode": os.getenv("DB_SSLMODE", "require"),
+                "connect_timeout": _env_int("DB_CONNECT_TIMEOUT", 10),
+            },
         }
     }
 else:
-    allow_sqlite_fallback = (
-        os.getenv("DJANGO_ALLOW_SQLITE_FALLBACK", "false").lower() == "true"
+    raise ImproperlyConfigured(
+        "PostgreSQL configuration is missing. Set DATABASE_URL or set "
+        "DB_NAME, DB_USER, DB_PASSWORD, and DB_HOST in backend/.env. "
+        "SQLite fallback is disabled; normal application startup requires "
+        "PostgreSQL."
     )
-    if DEBUG and allow_sqlite_fallback:
-        DATABASES = {
-            "default": {
-                "ENGINE": "django.db.backends.sqlite3",
-                "NAME": BASE_DIR / "db.sqlite3",
-            }
-        }
-    else:
-        raise ImproperlyConfigured(
-            "Database configuration is missing. Set DATABASE_URL for PostgreSQL "
-            "or POSTGRES_DB for a separate PostgreSQL configuration. "
-            "SQLite fallback requires DJANGO_ALLOW_SQLITE_FALLBACK=true "
-            "and DEBUG=true for local development only."
-        )
 
 
 # Authoritative migration strategy (see docs/schema-reconciliation.md):

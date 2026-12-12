@@ -48,6 +48,10 @@ authorized deployments only (select it deliberately with
 schema at `/api/v1/schema/`.
 
 Environment configuration is documented in `frontend/.env.example` and `backend/.env.example`.
+Populate Supabase credentials only in `backend/.env`; never commit them or place
+them in frontend variables. Use the Session Pooler or Transaction Pooler details
+from Supabase Project Settings, and follow
+[`docs/database/supabase-connection-guide.md`](./docs/database/supabase-connection-guide.md).
 PostgreSQL test setup and current validation results are in
 [`docs/backend-validation-status.md`](./docs/backend-validation-status.md).
 

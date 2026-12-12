@@ -28,8 +28,9 @@ $env:DIGITAL_LEAP_TEST_DATABASE_NAME = "digital_leap_test"
 python manage.py check --settings=leap_backend.test_settings
 ```
 
-The settings module is standalone: it does not load `.env`, import the
-Supabase settings, or fall back to SQLite. Its database engine is PostgreSQL.
+The test settings module is standalone: it intentionally loads no production
+Supabase configuration and uses no SQLite fallback. Its database engine is
+PostgreSQL.
 Do not omit `--settings=leap_backend.test_settings`; the default project
 settings are not for local testing.
 
