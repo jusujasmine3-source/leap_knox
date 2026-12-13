@@ -254,7 +254,7 @@ describe("HTTP API contracts", () => {
       .mockResolvedValueOnce(jsonResponse({ ok: true }));
 
     const { api } = await import("./client");
-    await expect(api.auth.logout(null)).resolves.toEqual({ ok: true });
+    await expect(api.auth.logout()).resolves.toEqual({ ok: true });
 
     const paths = fetchMock.mock.calls.map(([url]) => url);
     expect(paths).toEqual([
@@ -264,4 +264,138 @@ describe("HTTP API contracts", () => {
       "http://api.test/api/v1/auth/logout/",
     ]);
   });
+
+  it("reports whether an initial administrator already exists", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ admin_exists: false, setup_available: true }),
+    );
+
+    const { api } = await import("./client");
+    const status = await api.auth.setupStatus();
+
+    expect(status).toEqual({ adminExists: false, setupAvailable: true });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://api.test/api/v1/admin/setup/status/",
+    );
+  });
+
+  it("provisions the initial administrator with snake_case payload", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-test" }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }, 201));
+
+    const { api } = await import("./client");
+    await api.auth.provisionInitialAdmin({
+      fullName: "Kadi Lansana",
+      email: "admin@leap-university.edu",
+      password: "Str0ng!Pass1234",
+      confirmPassword: "Str0ng!Pass1234",
+    });
+
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "http://api.test/api/v1/admin/setup/provision/",
+    );
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+      full_name: "Kadi Lansana",
+      email: "admin@leap-university.edu",
+      password: "Str0ng!Pass1234",
+      confirm_password: "Str0ng!Pass1234",
+    });
+  });
+
+  it("adapts an administrator user without an organization profile field", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-test" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          user: {
+            id: "1",
+            fullName: "Lead Admin",
+            firstName: "Lead",
+            lastName: "Admin",
+            email: "admin@leap-university.edu",
+            phone: null,
+            role: "admin",
+            accountStatus: "approved",
+            active: true,
+            createdAt: null,
+            updatedAt: null,
+          },
+          expiresAt: "2026-12-08T13:00:00Z",
+        }),
+      );
+
+    const { api } = await import("./client");
+    const session = await api.auth.login({
+      email: "admin@leap-university.edu",
+      password: "Str0ng!Pass1234",
+    });
+
+    expect(session.user.role).toBe("admin");
+  });
+
+  it("maps camelCase coordinator permission and audit log payloads", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: "9",
+              coordinator: 17,
+              coordinatorEmail: "coord@leap-university.edu",
+              permissionCode: "approve_students",
+              permissionName: "Approve Students",
+              department: "Engineering",
+              grantedAt: "2026-12-01T10:00:00Z",
+              grantedByEmail: "admin@leap-university.edu",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: "3",
+              actorEmail: "admin@leap-university.edu",
+              actorRole: "admin",
+              action: "coordinator_permission_granted",
+              tableName: "coordinator_permissions",
+              recordId: 9,
+              description: "Granted.",
+              createdAt: "2026-12-01T10:00:00Z",
+            },
+          ],
+        }),
+      );
+
+    const { api } = await import("./client");
+    const permissions = await api.admin.listCoordinatorPermissions();
+    const logs = await api.admin.listAuditLogs();
+
+    expect(permissions[0]).toMatchObject({
+      coordinatorId: "17",
+      permissionCode: "approve_students",
+      grantedAt: "2026-12-01T10:00:00Z",
+    });
+    expect(logs[0]).toMatchObject({
+      actor_email: "admin@leap-university.edu",
+      record_id: 9,
+    });
+  });
+
+  it("reports department catalogs as unavailable instead of calling a missing endpoint", async () => {
+    const { api } = await import("./client");
+    await expect(api.admin.departments()).rejects.toMatchObject({ status: 503 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
+
+

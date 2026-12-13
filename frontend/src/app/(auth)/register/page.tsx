@@ -6,9 +6,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { registerSchema, type RegisterInput } from "@/lib/validation/schemas";
-import { useAuth, portalPath } from "@/lib/auth/AuthContext";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useToast } from "@/components/providers/ToastProvider";
-import { ApiError, API_MODE } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
 import { FormField, Input, Select } from "@/components/ui/Input";
 
@@ -42,14 +42,9 @@ export default function RegisterPage() {
   const onSubmit = async (data: RegisterInput) => {
     setServerError(null);
     try {
-      const user = await registerUser(data);
-      if (API_MODE === "http") {
-        toast.success("Registration submitted. Your coordinator must approve the account before sign-in.");
-        router.push("/login");
-        return;
-      }
-      toast.success("Account created. Welcome to Digital LEAP.");
-      router.push(portalPath(user.role));
+      await registerUser(data);
+      toast.success("Registration submitted. Your coordinator must approve the account before sign-in.");
+      router.push("/login");
     } catch (err) {
       const message =
         err instanceof ApiError ? err.message : "Unable to create account.";

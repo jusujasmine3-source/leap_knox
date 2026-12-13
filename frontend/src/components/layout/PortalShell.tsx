@@ -146,7 +146,7 @@ function NotificationsBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const { data: items = [] } = useQuery({
     queryKey: ["notifications", userId],
-    queryFn: () => api.notifications.listForUser(userId),
+    queryFn: () => api.notifications.listForUser(),
   });
   const unread = items.filter((n) => !n.read).length;
 

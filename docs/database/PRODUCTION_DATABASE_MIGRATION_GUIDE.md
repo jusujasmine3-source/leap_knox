@@ -16,7 +16,7 @@ The Django application model (`backend/apps/accounts/models.py`) defines five ro
 - `coordinator` — LEAP Coordinator
 - `supervisor` — Academic Supervisor
 - `organization` — Host Organization
-- `admin` — University Administrator
+- `admin` — LEAP Administrator
 
 However, the database check constraint `users_role_check` only permits three of these values:
 

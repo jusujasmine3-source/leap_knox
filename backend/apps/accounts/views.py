@@ -1,7 +1,7 @@
 from datetime import datetime, timezone as datetime_timezone
 from django.conf import settings
 from django.contrib.auth import authenticate
-from django.db import transaction
+from django.db import ProgrammingError, transaction, models
 from django.middleware.csrf import get_token
 from rest_framework import generics, permissions, serializers, status, viewsets
 from rest_framework.authentication import SessionAuthentication
@@ -23,6 +23,7 @@ from .services import (
     touch_user_updated_at,
     write_audit_log,
 )
+from apps.administration.models import CoordinatorPermission
 
 
 def _auth_version(user):
@@ -358,6 +359,24 @@ class AccountApprovalView(APIView):
         coordinator = getattr(request.user, "coordinator_profile", None)
         if not coordinator or not coordinator.staff_department:
             raise PermissionDenied("Coordinator department scope is not configured.")
+
+        try:
+            has_view_permission = CoordinatorPermission.objects.filter(
+                coordinator=coordinator,
+                permission__code="view_pending_students",
+            ).filter(
+                models.Q(department=coordinator.staff_department) | models.Q(department__isnull=True)
+            ).exists()
+        except ProgrammingError as exc:
+            raise PermissionDenied(
+                "Coordinator permissions are not installed in this database yet. "
+                "Apply docs/database/COORDINATOR_PERMISSION_MIGRATION.sql and grant "
+                "the view_pending_students permission before reviewing student accounts."
+            ) from exc
+
+        if not has_view_permission:
+            raise PermissionDenied("You do not have permission to view pending student accounts.")
+
         pending = User.objects.filter(
             role="student",
             account_status="pending",

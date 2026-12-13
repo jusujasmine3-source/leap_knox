@@ -35,8 +35,8 @@ export default function SupervisorReports() {
   const [isReviewing, setIsReviewing] = useState(false);
 
   const { data: reports = [], isLoading, error } = useQuery({
-    queryKey: ["supervisorReports", user?.id],
-    queryFn: () => api.reports.listForSupervisor(user!.id),
+    queryKey: ["supervisorReports"],
+    queryFn: () => api.reports.listForSupervisor(),
     enabled: !!user,
   });
 

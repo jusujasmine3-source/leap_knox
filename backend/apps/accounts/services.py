@@ -2,14 +2,14 @@ from smtplib import SMTPException
 from datetime import timedelta
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.mail import send_mail
-from django.db import transaction
+from django.db import ProgrammingError, transaction, models
 from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.crypto import constant_time_compare
-from apps.administration.models import AuditLog
+from apps.administration.models import AuditLog, CoordinatorPermission, Permission
 from .models import StudentProfile, User
 
 
@@ -74,6 +74,30 @@ def decide_account(*, user, coordinator_profile, decision, remarks=None):
         raise AccountStateError("Only pending student accounts can be reviewed.")
     if decision not in ("approved", "rejected"):
         raise AccountStateError("Decision must be approved or rejected.")
+
+    # Check granular permission. Fail closed with an actionable message when
+    # the permission tables have not been installed yet (they are proposed in
+    # docs/database/COORDINATOR_PERMISSION_MIGRATION.sql and must be applied
+    # by the database owner); never bypass the check in that case.
+    required_permission = "approve_students" if decision == "approved" else "reject_students"
+    try:
+        with transaction.atomic():
+            has_permission = CoordinatorPermission.objects.filter(
+                coordinator=coordinator_profile,
+                permission__code=required_permission,
+            ).filter(
+                models.Q(department=student_department) | models.Q(department__isnull=True)
+            ).exists()
+    except ProgrammingError as exc:
+        raise AccountStateError(
+            "Coordinator permissions are not installed in this database yet. "
+            "Apply docs/database/COORDINATOR_PERMISSION_MIGRATION.sql and grant "
+            "the required permission before reviewing student accounts."
+        ) from exc
+
+    if not has_permission:
+        raise AccountStateError(f"Coordinator does not have permission to {decision} students in this department.")
+
     user.account_status = decision
     touch_user_updated_at(user)
     user.save(update_fields=("account_status", "updated_at"))

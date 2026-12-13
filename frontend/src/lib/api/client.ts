@@ -1,12 +1,12 @@
 /**
  * API CLIENT BOUNDARY
  * ===================
- * The UI depends only on this module, never on the mock adapter directly.
- * The in-memory adapter is development-only. Production defaults to HTTP;
+ * The UI depends only on this module. Production uses HTTP backend;
  * authentication tokens are carried only in HttpOnly cookies.
+ * Mock adapter is test-only and not bundled in production.
  */
 
-import { api as mockApi, ApiError } from "./mockDb";
+import { ApiError } from "./errors";
 import type {
   AccountApprovalResult,
   AnyUser,
@@ -16,21 +16,127 @@ import type {
   AttendanceRecord,
   Assessment,
   DashboardData,
+  Department,
   EvaluationInput,
   InternshipReport,
   Opportunity,
   Placement,
+  Programme,
   Role,
   Student,
+  Permission,
+  CoordinatorPermissionAssignment,
+  GrantPermissionInput,
+  AuditLogEntry,
+  AuthSession,
+  LoginRequest,
+  RegisterRequest,
 } from "@/lib/types/models";
 
-export type ApiMode = "mock" | "http";
+export interface OpportunityFilter {
+  search?: string;
+  status?: Opportunity["status"];
+}
 
-const configuredMode = process.env.NEXT_PUBLIC_API_MODE;
-const mode: ApiMode =
-  configuredMode === "http" || configuredMode === "mock"
-    ? configuredMode
-    : "http";
+export interface AdminApi {
+  listUsers: () => Promise<AnyUser[]>;
+  setUserActive: (id: string, active: boolean) => Promise<AnyUser>;
+  createCoordinator: (input: { email: string; password: string; fullName: string; department?: string }) => Promise<AnyUser>;
+  listPermissions: () => Promise<Permission[]>;
+  listCoordinatorPermissions: () => Promise<CoordinatorPermissionAssignment[]>;
+  grantCoordinatorPermission: (input: GrantPermissionInput) => Promise<unknown>;
+  updateCoordinatorPermission: (id: string, input: { department?: string | null }) => Promise<unknown>;
+  revokeCoordinatorPermission: (id: string) => Promise<unknown>;
+  listAuditLogs: () => Promise<AuditLogEntry[]>;
+  listSupervisors: () => Promise<AnyUser[]>;
+  departments: () => Promise<Department[]>;
+  programmes: () => Promise<Programme[]>;
+  createDepartment: (input: { name: string; code: string }) => Promise<Department>;
+  createProgramme: (input: { name: string; code: string; department_id: string; duration_months: number }) => Promise<Programme>;
+}
+
+export interface HttpApi {
+  auth: {
+    login: (req: LoginRequest) => Promise<AuthSession>;
+    register: (req: RegisterRequest) => Promise<AuthSession & { authenticated: boolean }>;
+    requestPasswordReset: (email: string) => Promise<{ ok: true }>;
+    activateAccount: (token: string) => Promise<{ ok: true }>;
+    currentUser: () => Promise<AnyUser | null>;
+    logout: () => Promise<{ ok: true }>;
+    setupStatus: () => Promise<{ adminExists: boolean; setupAvailable: boolean }>;
+    provisionInitialAdmin: (input: { fullName: string; email: string; password: string; confirmPassword: string }) => Promise<{ ok: true }>;
+  };
+  reference: {
+    departments: () => Promise<Department[]>;
+    programmes: () => Promise<Programme[]>;
+  };
+  students: {
+    list: () => Promise<Student[]>;
+    get: (id: string) => Promise<Student>;
+    updateProfile: (id: string, patch: Partial<Pick<Student, "fullName" | "phone" | "programme" | "department" | "yearOfStudy" | "academicLevel">>) => Promise<Student>;
+  };
+  supervisors: {
+    listForCoordinator: () => Promise<AnyUser[]>;
+  };
+  organizations: {
+    list: () => Promise<never>;
+    get: () => Promise<never>;
+    update: () => Promise<never>;
+  };
+  opportunities: {
+    list: (filter?: OpportunityFilter) => Promise<Opportunity[]>;
+    get: (id: string) => Promise<Opportunity>;
+    create: () => Promise<never>;
+    setStatus: () => Promise<never>;
+  };
+  applications: {
+    listForStudent: (studentId: string) => Promise<Application[]>;
+    listAll: () => Promise<Application[]>;
+    listForOrganization: () => Promise<never>;
+    create: (studentId: string, opportunityId: string, coverLetter: string) => Promise<Application>;
+    withdraw: (studentId: string, id: string) => Promise<Application>;
+    review: (reviewerId: string, id: string, decision: "approved" | "rejected", note: string) => Promise<Application>;
+  };
+  placements: {
+    listForStudent: (studentId: string) => Promise<Placement[]>;
+    listForSupervisor: (supervisorId: string) => Promise<Placement[]>;
+    listForOrganization: () => Promise<never>;
+    listAll: () => Promise<Placement[]>;
+    create: (coordinatorId: string, applicationId: string, startDate: string, endDate: string) => Promise<Placement>;
+    assignSupervisor: (id: string, supervisorId: string) => Promise<Placement>;
+  };
+  reports: {
+    listForStudent: (studentId: string) => Promise<InternshipReport[]>;
+    listForSupervisor: () => Promise<InternshipReport[]>;
+    listAll: () => Promise<InternshipReport[]>;
+    create: (studentId: string, input: Pick<InternshipReport, "placementId" | "title" | "period" | "content" | "documentName">) => Promise<InternshipReport>;
+    review: (supervisorId: string, id: string, feedback: string, decision: "approved" | "revision_required") => Promise<InternshipReport>;
+  };
+  assessments: {
+    listForSupervisor: (supervisorId: string) => Promise<Assessment[]>;
+    listForStudent: (studentId: string) => Promise<Assessment[]>;
+    listAll: () => Promise<Assessment[]>;
+    create: (supervisorId: string, input: EvaluationInput) => Promise<Assessment>;
+    update: (supervisorId: string, id: string, input: Partial<EvaluationInput>) => Promise<Assessment>;
+  };
+  attendance: {
+    list: () => Promise<AttendanceRecord[]>;
+    create: (input: AttendanceCreateInput) => Promise<AttendanceRecord>;
+  };
+  accountApprovals: {
+    listPending: (coordinatorId: string) => Promise<Student[]>;
+    decide: (coordinatorId: string, userId: string, decision: "approved" | "rejected", remarks?: string) => Promise<AccountApprovalResult>;
+  };
+  notifications: {
+    listForUser: () => Promise<AppNotification[]>;
+    markRead: (userId: string, id: string) => Promise<AppNotification>;
+    markAllRead: () => Promise<{ ok: true }>;
+  };
+  analytics: {
+    dashboard: (role: Role, userId: string) => Promise<DashboardData>;
+  };
+  admin: AdminApi;
+}
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
@@ -252,10 +358,12 @@ function adaptUser(value: unknown): AnyUser {
     return { ...base, role, staffDepartment: nullableString(value, "staffDepartment"), position: nullableString(value, "position") };
   }
   if (isOrganizationOrAdminRole(role)) {
+    const organizationProfileId = value.organizationProfileId;
     return {
       ...base,
       role,
-      organizationProfileId: nullableString(value, "organizationProfileId") ?? "",
+      organizationProfileId:
+        typeof organizationProfileId === "string" ? organizationProfileId : "",
     };
   }
   // Exhaustiveness guard: unreachable due to validRoles check above.
@@ -411,7 +519,7 @@ function evaluationRequest(input: Partial<EvaluationInput>): JsonRecord {
   return mapped;
 }
 
-const httpApi: typeof mockApi = {
+const httpApi: HttpApi = {
   auth: {
     login: async (req) => {
       const result = await request<{ user: unknown; expiresAt: string }>(
@@ -464,6 +572,34 @@ const httpApi: typeof mockApi = {
         await request("/auth/refresh/", { method: "POST", body: "{}" });
         await request("/auth/logout/", { method: "POST", body: "{}" });
       }
+      return { ok: true };
+    },
+
+    setupStatus: async () => {
+      const result = await request<{ adminExists: boolean; setupAvailable: boolean; admin_exists: boolean; setup_available: boolean }>(
+        "/admin/setup/status/",
+      );
+      return {
+        adminExists: Boolean(result.adminExists ?? result.admin_exists),
+        setupAvailable: Boolean(result.setupAvailable ?? result.setup_available),
+      };
+    },
+
+    provisionInitialAdmin: async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      confirmPassword: string;
+    }) => {
+      await request<{ ok: true }>("/admin/setup/provision/", {
+        method: "POST",
+      body: JSON.stringify({
+        full_name: input.fullName,
+        email: input.email,
+        password: input.password,
+        confirm_password: input.confirmPassword,
+      }),
+      });
       return { ok: true };
     },
   },
@@ -650,14 +786,14 @@ const httpApi: typeof mockApi = {
   admin: {
     listUsers: async () =>
       requestList("/admin/users/").then((v) => v.map(adaptUser) as AnyUser[]),
-    setUserActive: async (id, active) => {
+    setUserActive: async (id: string, active: boolean) => {
       const result = await request<unknown>(`/admin/users/${id}/set-account-status/`, {
         method: "POST",
         body: JSON.stringify({ account_status: active ? "approved" : "suspended" }),
       });
       return adaptUser(result) as AnyUser;
     },
-    createCoordinator: async (input) => {
+    createCoordinator: async (input: { email: string; password: string; fullName: string; department?: string }) => {
       const result = await request<unknown>("/admin/coordinators/", {
         method: "POST",
         body: JSON.stringify({
@@ -669,13 +805,77 @@ const httpApi: typeof mockApi = {
       });
       return adaptUser(result) as AnyUser;
     },
+    listPermissions: async () =>
+      requestList("/admin/permissions/").then((v) => v.map((p: unknown) => {
+        if (!isRecord(p)) throw new ApiError(502, "Invalid permission record");
+        return {
+          code: requiredString(p, "code"),
+          name: requiredString(p, "name"),
+          description: nullableString(p, "description"),
+        };
+      })),
+    listCoordinatorPermissions: async () =>
+      requestList("/admin/coordinator-permissions/").then((v) => v.map((p: unknown) => {
+        if (!isRecord(p)) throw new ApiError(502, "Invalid coordinator permission record");
+        const coordinator = p.coordinator;
+        return {
+          id: requiredString(p, "id"),
+          coordinatorId:
+            typeof coordinator === "string" ? coordinator : String(coordinator),
+          coordinatorEmail: nullableString(p, "coordinatorEmail"),
+          permissionCode: requiredString(p, "permissionCode"),
+          permissionName: requiredString(p, "permissionName"),
+          department: nullableString(p, "department"),
+          grantedAt: nullableString(p, "grantedAt"),
+          grantedByEmail: nullableString(p, "grantedByEmail"),
+        };
+      })),
+    grantCoordinatorPermission: async (input: GrantPermissionInput) =>
+      request<unknown>("/admin/coordinator-permissions/", {
+        method: "POST",
+        body: JSON.stringify({
+          coordinator_id: input.coordinatorId,
+          permission_code: input.permissionCode,
+          department: input.department,
+        }),
+      }),
+    updateCoordinatorPermission: async (id: string, input: { department?: string | null }) =>
+      request<unknown>(`/admin/coordinator-permissions/${id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          department: input.department,
+        }),
+      }),
+    revokeCoordinatorPermission: async (id: string) =>
+      request<unknown>(`/admin/coordinator-permissions/${id}/`, {
+        method: "DELETE",
+      }),
+    listAuditLogs: async () =>
+      requestList("/admin/audit-logs/").then((v) => v.map((log: unknown) => {
+        if (!isRecord(log)) throw new ApiError(502, "Invalid audit log record");
+        return {
+          id: requiredString(log, "id"),
+          actor_email: nullableString(log, "actorEmail"),
+          actor_role: nullableString(log, "actorRole"),
+          action: requiredString(log, "action"),
+          table_name: nullableString(log, "tableName"),
+          record_id: log.recordId ? Number(log.recordId) : null,
+          description: nullableString(log, "description"),
+          created_at: nullableString(log, "createdAt"),
+        };
+      })),
+    listSupervisors: async () =>
+      requestList("/admin/supervisors/").then((v) => v.map(adaptUser) as AnyUser[]),
     departments: async () => unsupported("Department catalogs"),
     programmes: async () => unsupported("Programme catalogs"),
+    createDepartment: async () => unsupported("Department catalogs"),
+    createProgramme: async () => unsupported("Programme catalogs"),
   },
 };
 
-export const api = mode === "http" ? httpApi : mockApi;
+export const api = httpApi;
 
 export { ApiError };
 
-export const API_MODE = mode;
+
+

@@ -16,7 +16,7 @@ export default function AdminRoles() {
     { id: "coordinator", label: "LEAP Coordinator", description: "Manages students, applications, opportunities, placements, and organizations." },
     { id: "supervisor", label: "Academic Supervisor", description: "Supervises assigned students, records visits, reviews reports and assessments." },
     { id: "organization", label: "Host Organization", description: "Posts opportunities, reviews applications, manages assigned interns." },
-    { id: "admin", label: "University Administrator", description: "Full system access: user management, departments, programmes, settings." },
+    { id: "admin", label: "LEAP Administrator", description: "Full system access: user management, departments, programmes, settings." },
   ];
 
   if (!user) return <Spinner label="Loading your portal…" />;

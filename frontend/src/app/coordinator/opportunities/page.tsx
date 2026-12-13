@@ -13,7 +13,6 @@ import { api } from "@/lib/api/client";
 import { Spinner } from "@/components/ui/Feedback";
 import { humanize } from "@/lib/utils/format";
 import { useToast } from "@/components/providers/ToastProvider";
-import { API_MODE } from "@/lib/api/client";
 import type { Opportunity, OpportunityStatus } from "@/lib/types/models";
 
 const OPPORTUNITY_STATUS_TONE: Partial<Record<OpportunityStatus, "neutral" | "success">> = {
@@ -65,25 +64,6 @@ export default function CoordinatorOpportunities() {
         </Badge>
       ),
     },
-    ...(API_MODE === "mock" ? [{
-      key: "actions",
-      header: "",
-      render: (row) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            const newStatus = row.status === "published" ? "closed" : "published";
-            api.opportunities.setStatus(row.id, newStatus)
-              .then(() => toast.success(`Opportunity ${humanize(newStatus)}.`))
-              .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Unable to update status."));
-          }}
-        >
-          {row.status === "published" ? "Close" : "Publish"}
-        </Button>
-      ),
-      align: "center",
-    } satisfies Column<Opportunity>] : []),
   ];
 
   if (!user) return <Spinner label="Loading your portal…" />;
@@ -106,11 +86,7 @@ export default function CoordinatorOpportunities() {
       <div className="space-y-6">
         <PageHeader
           title="Opportunity Management"
-          description={
-            API_MODE === "http"
-              ? "Opportunity listings are read-only; management requires approved organization membership support."
-              : "Manage internship opportunities published by host organizations."
-          }
+          description="Opportunity listings are read-only; management requires approved organization membership support."
           actions={
             <div className="flex items-center gap-3">
               <SearchInput value={search} onChange={(v) => setSearch(v)} />
@@ -125,14 +101,7 @@ export default function CoordinatorOpportunities() {
             className="h-10 rounded-lg border border-border bg-surface px-3 text-sm text-text focus:border-primary-500"
           >
             <option value="">All statuses</option>
-            {API_MODE === "http" ? (
-              <option value="open">Open</option>
-            ) : (
-              <>
-                <option value="published">Published</option>
-                <option value="draft">Draft</option>
-              </>
-            )}
+            <option value="open">Open</option>
             <option value="closed">Closed</option>
           </select>
         </div>

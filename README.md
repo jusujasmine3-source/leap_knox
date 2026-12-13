@@ -55,6 +55,47 @@ from Supabase Project Settings, and follow
 PostgreSQL test setup and current validation results are in
 [`docs/backend-validation-status.md`](./docs/backend-validation-status.md).
 
+## Entry portals
+
+The landing page (`/`) offers three entry portals that preserve the original
+design:
+
+- `/admin/entry` — LEAP Administrator setup (first run only) and login.
+- `/coordinator/entry` — LEAP Coordinator login (accounts are provisioned by an
+  administrator; there is no public coordinator registration).
+- `/student/entry` — Student login and public registration.
+
+Generic `/login`, `/register`, and `/setup` pages remain available and share
+the same backend endpoints and auth context.
+
+## Tests
+
+Frontend (from `frontend/`):
+
+```powershell
+npm test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+Backend — requires a **local disposable PostgreSQL** (never production). The
+suite creates and destroys Django's isolated `test_digital_leap_test` database:
+
+```powershell
+# from backend/, with a local PostgreSQL listening (e.g. port 5433)
+$env:DIGITAL_LEAP_TEST_DATABASE_HOST = "127.0.0.1"
+$env:DIGITAL_LEAP_TEST_DATABASE_PORT = "5433"
+$env:DIGITAL_LEAP_TEST_DATABASE_NAME = "digital_leap_test"
+$env:DIGITAL_LEAP_TEST_DATABASE_USER = "postgres"
+$env:DIGITAL_LEAP_TEST_DATABASE_PASSWORD = ""
+python manage.py test apps.accounts.test_postgres_api apps.accounts.test_api apps.applications.test_workflows apps.accounts.tests --settings=leap_backend.test_settings --noinput
+```
+
+`apps.accounts.test_e2e_integration` is a manual-only script that expects a
+pre-applied schema (`docs/database/test_schema_setup.sql`); it is intentionally
+excluded from CI.
+
 ## Version control and CI
 
 This project is a local Git repository on branch `main`. GitHub Actions

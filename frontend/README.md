@@ -26,7 +26,7 @@ This repository contains the **frontend only** (Next.js App Router, React, TypeS
 **Problem it addresses.** Previously, internship administration was fragmented across email, spreadsheets, and paper forms. Digital LEAP centralises applications, placements, supervision records, assessments, and reports with role-based access so every stakeholder works from a single source of truth.
 
 **Main objectives.**
-- Role-based portals for five user types (Student, LEAP Coordinator, Academic Supervisor, Host Organization, University Administrator).
+- Role-based portals for five user types (Student, LEAP Coordinator, Academic Supervisor, Host Organization, LEAP Administrator).
 - Internship opportunity discovery, application, and tracking.
 - Placement management with supervisor assignment and student confirmation.
 - Supervision visit recording and progress monitoring.
@@ -39,7 +39,7 @@ This repository contains the **frontend only** (Next.js App Router, React, TypeS
 - **LEAP Coordinators** — manage students, applications, placements, organisations.
 - **Academic Supervisors** — supervise assigned students, record visits, review reports, assess performance.
 - **Host Organizations** — post opportunities, review applications, manage assigned interns.
-- **University Administrators** — manage users, roles, departments, programmes, organisations, system settings.
+- **LEAP Administrators** — manage users, roles, departments, programmes, organisations, system settings.
 
 
 ---
@@ -83,7 +83,7 @@ The application is organised into five role-based portals plus public authentica
 - **Applications** — review applications to the organisation's opportunities.
 - **Interns** — view assigned interns and their placement details.
 
-### University Administrator Portal
+### LEAP Administrator Portal
 - **Dashboard** — total users, active accounts, departments, organisations.
 - **User Management** — activate/deactivate user accounts.
 - **Roles & Permissions** — view role definitions and capability notes.
@@ -148,7 +148,7 @@ frontend/
 │   │   ├── coordinator/      # LEAP Coordinator portal pages
 │   │   ├── supervisor/       # Academic Supervisor portal pages
 │   │   ├── organization/     # Host Organization portal pages
-│   │   └── admin/            # University Administrator portal pages
+│   │   └── admin/            # LEAP Administrator portal pages
 │   ├── components/
 │   │   ├── auth/RouteGuard.tsx        # Client-side role-based route protection (UX only)
 │   │   ├── layout/PortalFrame.tsx     # RouteGuard + PortalShell wrapper
@@ -238,7 +238,7 @@ The mock authentication system uses an in-memory store with demo credentials. Pa
 | Academic Supervisor | isatu.kargbo@limkokwing.edu.sl | demo1234 |
 | Academic Supervisor | abdul.carew@limkokwing.edu.sl | demo1234 |
 | Host Organization | mariama@freetowntech.sl | demo1234 |
-| University Administrator | kadi.lansana@limkokwing.edu.sl | demo1234 |
+| LEAP Administrator | kadi.lansana@limkokwing.edu.sl | demo1234 |
 
 **How mock authentication works:**
 - On login, the mock adapter validates email/password against the seed credentials and issues an opaque token stored in `sessionStorage` (key: `leap.demo.token`).
@@ -308,7 +308,7 @@ The mock authentication system uses an in-memory store with demo credentials. Pa
 | `/organization/interns` | Assigned interns |
 | `/organization/interns/[id]` | Intern details |
 
-### University Administrator Portal (`/admin/*`)
+### LEAP Administrator Portal (`/admin/*`)
 | Route | Purpose |
 |-------|---------|
 | `/admin` | System dashboard |

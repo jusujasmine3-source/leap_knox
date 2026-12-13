@@ -18,7 +18,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   coordinator: "LEAP Coordinator",
   supervisor: "Academic Supervisor",
   organization: "Host Organization",
-  admin: "University Administrator",
+  admin: "LEAP Administrator",
 };
 
 export interface User {
@@ -78,14 +78,17 @@ export interface Department {
   id: string;
   name: string;
   code: string;
+  created_at?: string | null | undefined;
 }
 
 export interface Programme {
   id: string;
-  departmentId: string;
+  department_id: string;
+  department_name: string;
   name: string;
   code: string;
-  durationMonths: number;
+  duration_months: number;
+  created_at?: string | null | undefined;
 }
 
 export interface OrganizationProfile {
@@ -325,6 +328,40 @@ export interface AccountApprovalResult {
   userId: string;
   decision: "approved" | "rejected";
   reviewedAt: string | null;
+}
+
+export interface Permission {
+  code: string;
+  name: string;
+  description: string | null;
+}
+
+export interface CoordinatorPermissionAssignment {
+  id: string;
+  coordinatorId: string;
+  coordinatorEmail: string | null;
+  permissionCode: string;
+  permissionName: string;
+  department: string | null;
+  grantedAt: string | null;
+  grantedByEmail: string | null;
+}
+
+export interface GrantPermissionInput {
+  coordinatorId: string;
+  permissionCode: string;
+  department?: string | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_email: string | null;
+  actor_role: string | null;
+  action: string;
+  table_name: string | null;
+  record_id: number | null;
+  description: string | null;
+  created_at: string | null;
 }
 
 export interface AuthSession {

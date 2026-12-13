@@ -39,3 +39,9 @@ Thumbs.db
 test-out.txt
 dev-verify.meta.txt
 *.tsbuildinfo
+*.out
+*_output.txt
+/test_pgdata/
+logfile
+postgresql.conf
+*.sqlite3

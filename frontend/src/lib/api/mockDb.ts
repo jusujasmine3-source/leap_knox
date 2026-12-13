@@ -37,6 +37,10 @@ import type {
   Supervisor,
   ActivityItem,
   EvaluationInput,
+  Permission,
+  CoordinatorPermissionAssignment,
+  GrantPermissionInput,
+  AuditLogEntry,
 } from "@/lib/types/models";
 
 const db: SeedData = buildSeed();
@@ -54,15 +58,8 @@ function uid(prefix: string): string {
 /** Demo-only session token -> user id. Real impl uses httpOnly cookies + JWT. */
 const sessions = new Map<string, string>();
 
-export class ApiError extends Error {
-  status: number;
-  errors?: Record<string, unknown>;
-  constructor(status: number, message: string, errors?: Record<string, unknown>) {
-    super(message);
-    this.status = status;
-    this.errors = errors;
-  }
-}
+export { ApiError } from "./errors";
+import { ApiError } from "./errors";
 
 /* ================================ AUTH ================================== */
 
@@ -151,6 +148,29 @@ export const authApi = {
   async logout(token: string | null): Promise<{ ok: true }> {
     if (token) sessions.delete(token);
     return { ok: true };
+  },
+
+  /** Resolve whether an initial Lead Administrator already exists (real DB state). */
+  async setupStatus(): Promise<{ adminExists: boolean }> {
+    await wait();
+    return {
+      adminExists: db.users.some((u) => u.role === "admin"),
+    };
+  },
+
+  /** Not available through the in-memory demo adapter (the demo seed already includes an administrator). */
+  async provisionInitialAdmin(_input: {
+    fullName: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+  }): Promise<{ ok: true }> {
+    await wait();
+    void _input;
+    throw new ApiError(
+      503,
+      "Initial administrator provisioning is not available through the in-memory demo adapter.",
+    );
   },
 };
 
@@ -885,6 +905,42 @@ export const adminApi = {
   async programmes(): Promise<Programme[]> {
     await wait();
     return clone(db.programmes);
+  },
+  async listPermissions(): Promise<Permission[]> {
+    await wait();
+    throw new ApiError(503, "Permission management is not available through the in-memory demo adapter.");
+  },
+  async listCoordinatorPermissions(): Promise<CoordinatorPermissionAssignment[]> {
+    await wait();
+    throw new ApiError(503, "Permission management is not available through the in-memory demo adapter.");
+  },
+  async grantCoordinatorPermission(input: GrantPermissionInput): Promise<unknown> {
+    await wait();
+    throw new ApiError(503, "Permission management is not available through the in-memory demo adapter.");
+  },
+  async updateCoordinatorPermission(id: string, input: { department?: string | null }): Promise<unknown> {
+    await wait();
+    throw new ApiError(503, "Permission management is not available through the in-memory demo adapter.");
+  },
+  async revokeCoordinatorPermission(id: string): Promise<unknown> {
+    await wait();
+    throw new ApiError(503, "Permission management is not available through the in-memory demo adapter.");
+  },
+  async listAuditLogs(): Promise<AuditLogEntry[]> {
+    await wait();
+    throw new ApiError(503, "Audit logs are not available through the in-memory demo adapter.");
+  },
+  async listSupervisors(): Promise<AnyUser[]> {
+    await wait();
+    return clone(db.users.filter((u) => u.role === "supervisor"));
+  },
+  async createDepartment(input: { name: string; code: string }): Promise<Department> {
+    await wait();
+    throw new ApiError(503, "Department management is not available through the in-memory demo adapter.");
+  },
+  async createProgramme(input: { name: string; code: string; department_id: string; duration_months: number }): Promise<Programme> {
+    await wait();
+    throw new ApiError(503, "Programme management is not available through the in-memory demo adapter.");
   },
 };
 

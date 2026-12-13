@@ -13,7 +13,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 
 const password = z
   .string()
-  .min(8, "Password must be at least 8 characters")
+  .min(12, "Password must be at least 12 characters")
   .max(72, "Password is too long");
 
 export const registerSchema = z
@@ -51,6 +51,28 @@ export const activateSchema = z
     path: ["confirmPassword"],
   });
 export type ActivateInput = z.infer<typeof activateSchema>;
+
+// Strong password policy aligned with the backend password validators
+// (minimum 12 characters, not a common/purely-numeric password).
+const strongPassword = password
+  .min(12, "Password must be at least 12 characters")
+  .regex(/[a-z]/, "Password must contain a lowercase letter")
+  .regex(/[A-Z]/, "Password must contain an uppercase letter")
+  .regex(/[0-9]/, "Password must contain a digit")
+  .regex(/[^a-zA-Z0-9]/, "Password must contain a symbol");
+
+export const setupAdminSchema = z
+  .object({
+    fullName: z.string().min(1, "Full name is required").trim().max(255),
+    email,
+    password: strongPassword,
+    confirmPassword: z.string().min(1, "Confirm your password"),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+export type SetupAdminInput = z.infer<typeof setupAdminSchema>;
 
 export const profileSchema = z.object({
   firstName: z.string().min(1, "First name is required"),

@@ -10,7 +10,12 @@ from apps.accounts.models import (
     SupervisorProfile,
     User,
 )
-from apps.administration.models import AccountApproval, AuditLog
+from apps.administration.models import (
+    AccountApproval,
+    AuditLog,
+    CoordinatorPermission,
+    Permission,
+)
 from apps.applications.models import Application
 from apps.notifications.models import Notification
 from apps.opportunities.models import Opportunity
@@ -34,6 +39,8 @@ DOMAIN_MODELS = (
     Notification,
     AccountApproval,
     AuditLog,
+    Permission,
+    CoordinatorPermission,
     StudentAttendance,
 )
 
@@ -145,6 +152,22 @@ class ProtectedDomainAPITests(TestCase):
             )
         return user
 
+    def grant_coordinator_permissions(self, coordinator_user, department=None):
+        for code, name in (
+            ("view_pending_students", "View Pending Students"),
+            ("approve_students", "Approve Students"),
+            ("reject_students", "Reject Students"),
+        ):
+            permission, _ = Permission.objects.get_or_create(
+                code=code, defaults={"name": name}
+            )
+            CoordinatorPermission.objects.get_or_create(
+                coordinator=coordinator_user.coordinator_profile,
+                permission=permission,
+                department=department,
+                defaults={"granted_by": None},
+            )
+
     def make_opportunity(self):
         organisation = Organisation.objects.create(
             organisation_name="Freetown Tech Hub",
@@ -201,9 +224,11 @@ class ProtectedDomainAPITests(TestCase):
         coordinator = self.make_user(
             "coordinator", "coordinator@example.test", "Engineering"
         )
+        self.grant_coordinator_permissions(coordinator)
         other_coordinator = self.make_user(
             "coordinator", "other@example.test", "Business"
         )
+        self.grant_coordinator_permissions(other_coordinator)
         self.client.force_authenticate(user=other_coordinator)
         self.assertEqual(
             self.client.post(
@@ -288,12 +313,12 @@ class ProtectedDomainAPITests(TestCase):
         self.assertEqual(student.role, "student")
         self.assertEqual(student.full_name, "Updated Name")
         self.assertEqual(
-            self.client.patch(
-                f"/api/v1/students/{other.pk}/",
-                {"full_name": "Unauthorized"},
+            self.client.post(
+                "/api/v1/account-approvals/",
+                {"user_id": student.pk, "decision": "approved"},
                 format="json",
             ).status_code,
-            404,
+            403,
         )
 
     def test_opportunities_are_read_only_and_role_scoped(self):
@@ -643,3 +668,128 @@ class ProtectedDomainAPITests(TestCase):
                     start_date=date(2027, 1, 1),
                     end_date=date(2026, 1, 1),
                 )
+
+    def test_coordinator_without_granular_permission_cannot_review(self):
+        student = self.make_user(
+            "student", "unpermissioned@example.test", "Engineering", status="pending"
+        )
+        coordinator = self.make_user(
+            "coordinator", "noperm@example.test", "Engineering"
+        )
+        self.client.force_authenticate(user=coordinator)
+        self.assertEqual(self.client.get("/api/v1/account-approvals/").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/account-approvals/",
+                {"user_id": student.pk, "decision": "approved"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.account_status, "pending")
+
+    def test_admin_coordinator_provision_stores_department(self):
+        admin = self.make_user("admin", "provision-admin@example.test")
+        self.client.force_authenticate(user=admin)
+        created = self.client.post(
+            "/api/v1/admin/coordinators/",
+            {
+                "full_name": "Provisioned Coordinator",
+                "email": "provisioned-coord@example.test",
+                "password": "Qz7!mXv2plok-Desktop-77",
+                "staff_department": "Engineering",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        coordinator = User.objects.get(email="provisioned-coord@example.test")
+        self.assertEqual(coordinator.coordinator_profile.staff_department, "Engineering")
+
+    def test_initial_admin_setup_is_open_once_then_closed(self):
+        User.objects.filter(role="admin").delete()
+        client = APIClient(enforce_csrf_checks=True)
+        status = client.get("/api/v1/admin/setup/status/")
+        self.assertEqual(status.status_code, 200)
+        self.assertTrue(status.data["setupAvailable"])
+
+        csrf = client.get("/api/v1/auth/csrf/").data["csrfToken"]
+        client.credentials(HTTP_X_CSRFTOKEN=csrf)
+        payload = {
+            "full_name": "Lead Administrator",
+            "email": "lead-admin@example.test",
+            "password": "Str0ng-Setup-Pass-948!x",
+            "confirm_password": "Str0ng-Setup-Pass-948!x",
+        }
+        created = client.post("/api/v1/admin/setup/provision/", payload, format="json")
+        self.assertEqual(created.status_code, 201, created.content)
+        admin = User.objects.get(email="lead-admin@example.test")
+        self.assertEqual(admin.role, "admin")
+        self.assertEqual(admin.account_status, "approved")
+
+        second = client.post(
+            "/api/v1/admin/setup/provision/",
+            {**payload, "email": "second-admin@example.test"},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 403)
+        self.assertFalse(User.objects.filter(email="second-admin@example.test").exists())
+
+    def test_admin_permission_management_crud(self):
+        admin = self.make_user("admin", "perm-admin@example.test")
+        coordinator = self.make_user("coordinator", "perm-coord@example.test", "Engineering")
+        Permission.objects.get_or_create(
+            code="approve_students", defaults={"name": "Approve Students"}
+        )
+        self.client.force_authenticate(user=admin)
+        created = self.client.post(
+            "/api/v1/admin/coordinator-permissions/",
+            {
+                "coordinator_id": coordinator.coordinator_profile.pk,
+                "permission_code": "approve_students",
+                "department": "Engineering",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        assignment_id = created.data["id"]
+
+        updated = self.client.patch(
+            f"/api/v1/admin/coordinator-permissions/{assignment_id}/",
+            {"department": "Business"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        self.assertEqual(updated.data["department"], "Business")
+
+        self.client.force_authenticate(user=coordinator)
+        self.assertEqual(
+            self.client.get("/api/v1/admin/coordinator-permissions/").status_code, 403
+        )
+
+        self.client.force_authenticate(user=admin)
+        revoked = self.client.delete(
+            f"/api/v1/admin/coordinator-permissions/{assignment_id}/"
+        )
+        self.assertEqual(revoked.status_code, 204)
+        self.assertFalse(CoordinatorPermission.objects.filter(pk=assignment_id).exists())
+
+    def test_admin_cannot_approve_pending_student_and_admin_dashboard(self):
+        admin = self.make_user("admin", "guard-admin@example.test")
+        pending_student = self.make_user(
+            "student", "guard-pending@example.test", "Engineering", status="pending"
+        )
+        self.client.force_authenticate(user=admin)
+        blocked = self.client.post(
+            f"/api/v1/admin/users/{pending_student.pk}/set-account-status/",
+            {"account_status": "approved"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        pending_student.refresh_from_db()
+        self.assertEqual(pending_student.account_status, "pending")
+
+        dashboard = self.client.get("/api/v1/analytics/dashboard/")
+        self.assertEqual(dashboard.status_code, 200)
+        labels = [item["label"] for item in dashboard.data["stats"]]
+        self.assertIn("Total users", labels)

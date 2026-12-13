@@ -2,7 +2,7 @@
 
 ## Overview
 
-Digital LEAP is a role-based Internship Management System frontend built with Next.js 16 (App Router, Turbopack), React 19, TypeScript, and Tailwind CSS v4. It serves five portals: Student, LEAP Coordinator, Academic Supervisor, Host Organization, and University Administrator.
+Digital LEAP is a role-based Internship Management System frontend built with Next.js 16 (App Router, Turbopack), React 19, TypeScript, and Tailwind CSS v4. It serves five portals: Student, LEAP Coordinator, Academic Supervisor, Host Organization, and LEAP Administrator.
 
 The backend and Supabase database are maintained separately. This frontend is ready to connect to a Django REST backend via a single API seam.
 
@@ -30,7 +30,7 @@ frontend/
 │   │   ├── coordinator/      # LEAP Coordinator portal
 │   │   ├── supervisor/       # Academic Supervisor portal
 │   │   ├── organization/     # Host Organization portal
-│   │   └── admin/            # University Administrator portal
+│   │   └── admin/            # LEAP Administrator portal
 │   ├── components/
 │   │   ├── auth/RouteGuard.tsx        # Client role-based route protection (UX only)
 │   │   ├── layout/PortalFrame.tsx     # RouteGuard + PortalShell
