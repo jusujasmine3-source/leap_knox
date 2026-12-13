@@ -3,7 +3,7 @@ from django.db.models import Value
 from django.db.models.functions import Now
 from django.db.models.fields import NOT_PROVIDED
 from apps.accounts.models import CoordinatorProfile, StudentProfile, SupervisorProfile, User
-from apps.administration.models import AccountApproval, AuditLog
+from apps.administration.models import AccountApproval, AuditLog, CoordinatorPermission, Permission
 from apps.applications.models import Application
 from apps.notifications.models import Notification
 from apps.opportunities.models import Opportunity
@@ -27,6 +27,8 @@ PROTECTED_MODELS = (
     Notification,
     AccountApproval,
     AuditLog,
+    CoordinatorPermission,
+    Permission,
     StudentAttendance,
 )
 

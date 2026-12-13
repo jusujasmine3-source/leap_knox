@@ -37,7 +37,7 @@ class User(AbstractBaseUser):
         ("coordinator", "LEAP Coordinator"),
         ("supervisor", "Academic Supervisor"),
         ("organization", "Host Organization"),
-        ("admin", "University Administrator"),
+        ("admin", "LEAP Administrator"),
     )
     ACCOUNT_STATUS_CHOICES = (
         ("pending", "Pending"),
@@ -70,7 +70,7 @@ class User(AbstractBaseUser):
         db_table = "users"
         constraints = [
             models.CheckConstraint(
-                condition=Q(role__in=("student", "coordinator", "supervisor")),
+                condition=Q(role__in=("student", "coordinator", "supervisor", "organization", "admin")),
                 name="users_role_check",
             ),
             models.CheckConstraint(

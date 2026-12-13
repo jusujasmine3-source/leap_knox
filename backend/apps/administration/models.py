@@ -4,6 +4,54 @@ from django.db.models.functions import Now
 from apps.accounts.models import CoordinatorProfile, User
 
 
+class Permission(models.Model):
+    """Defines available permissions for coordinators."""
+    code = models.TextField(primary_key=True)
+    name = models.TextField()
+    description = models.TextField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "permissions"
+
+
+class CoordinatorPermission(models.Model):
+    """Maps coordinators to permissions with department scope."""
+    id = models.BigAutoField(primary_key=True)
+    coordinator = models.ForeignKey(
+        CoordinatorProfile,
+        db_column="coordinator_id",
+        on_delete=models.DO_NOTHING,
+        related_name="permissions",
+    )
+    permission = models.ForeignKey(
+        Permission,
+        db_column="permission_code",
+        on_delete=models.DO_NOTHING,
+        related_name="coordinator_assignments",
+    )
+    department = models.TextField(null=True, blank=True)
+    granted_at = models.DateTimeField(null=True, db_default=Now())
+    granted_by = models.ForeignKey(
+        User,
+        db_column="granted_by_id",
+        null=True,
+        blank=True,
+        on_delete=models.DO_NOTHING,
+        related_name="granted_coordinator_permissions",
+    )
+
+    class Meta:
+        managed = False
+        db_table = "coordinator_permissions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("coordinator", "permission", "department"),
+                name="coordinator_permissions_unique",
+            ),
+        ]
+
+
 class AccountApproval(models.Model):
     id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey(

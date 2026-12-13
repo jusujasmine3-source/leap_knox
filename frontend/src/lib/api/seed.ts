@@ -52,11 +52,11 @@ export function buildSeed(): SeedData {
   ];
 
   const programmes: Programme[] = [
-    { id: "prog-cs-ds", departmentId: "dept-cs", name: "BSc Data Science", code: "BDS", durationMonths: 36 },
-    { id: "prog-cs-se", departmentId: "dept-cs", name: "BSc Software Engineering", code: "BSE", durationMonths: 36 },
-    { id: "prog-biz-mkt", departmentId: "dept-biz", name: "BBA Marketing", code: "BBM", durationMonths: 36 },
-    { id: "prog-design-gd", departmentId: "dept-design", name: "BA Graphic Design", code: "BGD", durationMonths: 36 },
-    { id: "prog-eng-civ", departmentId: "dept-eng", name: "BEng Civil Engineering", code: "BCE", durationMonths: 48 },
+    { id: "prog-cs-ds", department_id: "dept-cs", department_name: "Computer Science", name: "BSc Data Science", code: "BDS", duration_months: 36 },
+    { id: "prog-cs-se", department_id: "dept-cs", department_name: "Computer Science", name: "BSc Software Engineering", code: "BSE", duration_months: 36 },
+    { id: "prog-biz-mkt", department_id: "dept-biz", department_name: "Business Administration", name: "BBA Marketing", code: "BBM", duration_months: 36 },
+    { id: "prog-design-gd", department_id: "dept-design", department_name: "Design & Creative Arts", name: "BA Graphic Design", code: "BGD", duration_months: 36 },
+    { id: "prog-eng-civ", department_id: "dept-eng", department_name: "Engineering", name: "BEng Civil Engineering", code: "BCE", duration_months: 48 },
   ];
 
   const users: AnyUser[] = [

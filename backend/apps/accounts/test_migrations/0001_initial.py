@@ -39,6 +39,8 @@ class Migration(migrations.Migration):
                             ("student", "Student"),
                             ("coordinator", "LEAP Coordinator"),
                             ("supervisor", "Academic Supervisor"),
+                            ("organization", "Host Organization"),
+                            ("admin", "LEAP Administrator"),
                         ],
                     ),
                 ),
@@ -63,7 +65,7 @@ class Migration(migrations.Migration):
                 "swappable": "AUTH_USER_MODEL",
                 "constraints": [
                     models.CheckConstraint(
-                        condition=Q(role__in=("student", "coordinator", "supervisor")),
+                        condition=Q(role__in=("student", "coordinator", "supervisor", "organization", "admin")),
                         name="users_role_check",
                     ),
                     models.CheckConstraint(

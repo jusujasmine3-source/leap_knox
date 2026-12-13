@@ -9,7 +9,6 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api/client";
-import { API_MODE } from "@/lib/api/client";
 import type {
   AnyUser,
   LoginRequest,
@@ -20,14 +19,9 @@ import type {
 /**
  * Auth/session context.
  *
- * DEMO token handling: the mock adapter issues an opaque token kept in
- * sessionStorage purely to survive a page reload during the demo. The
- * production design uses an httpOnly, Secure, SameSite cookie holding the
- * JWT — the token is never placed in JS-readable storage there.
+ * Production design uses an httpOnly, Secure, SameSite cookie holding the
+ * JWT — the token is never placed in JS-readable storage.
  */
-
-const TOKEN_KEY = "leap.demo.token";
-const REFRESH_KEY = "leap.demo.refresh";
 
 interface AuthContextValue {
   user: AnyUser | null;
@@ -48,12 +42,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const token =
-      API_MODE === "mock" && typeof window !== "undefined"
-        ? sessionStorage.getItem(TOKEN_KEY)
-        : null;
     try {
-      const current = await api.auth.currentUser(token);
+      const current = await api.auth.currentUser();
       setUser(current);
       setError(null);
     } catch (reason) {
@@ -66,11 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    const token =
-      API_MODE === "mock" && typeof window !== "undefined"
-        ? sessionStorage.getItem(TOKEN_KEY)
-        : null;
-    void api.auth.currentUser(token)
+    void api.auth.currentUser()
       .then((current) => {
         if (cancelled) return;
         setUser(current);
@@ -91,9 +77,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (req: LoginRequest) => {
     const session = await api.auth.login(req);
-    if (API_MODE === "mock" && session.token) {
-      sessionStorage.setItem(TOKEN_KEY, session.token);
-    }
     setUser(session.user);
     setError(null);
     return session.user;
@@ -101,8 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(async (req: RegisterRequest) => {
     const session = await api.auth.register(req);
-    if (API_MODE === "mock" && session.token) {
-      sessionStorage.setItem(TOKEN_KEY, session.token);
+    if (session.authenticated !== false) {
       setUser(session.user);
     } else {
       setUser(null);
@@ -111,16 +93,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    const token =
-      API_MODE === "mock" && typeof window !== "undefined"
-        ? sessionStorage.getItem(TOKEN_KEY)
-        : null;
-    if (API_MODE === "mock" && typeof window !== "undefined") {
-      sessionStorage.removeItem(TOKEN_KEY);
-      sessionStorage.removeItem(REFRESH_KEY);
-    }
     setUser(null);
-    await api.auth.logout(token);
+    await api.auth.logout();
   }, []);
 
   const value = useMemo<AuthContextValue>(

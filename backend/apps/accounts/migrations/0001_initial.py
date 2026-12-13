@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
                 ('date_joined', models.DateTimeField(default=django.utils.timezone.now, verbose_name='date joined')),
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('email', models.EmailField(max_length=254, unique=True)),
-                ('role', models.CharField(choices=[('student', 'Student'), ('coordinator', 'LEAP Coordinator'), ('supervisor', 'Academic Supervisor'), ('organization', 'Host Organization'), ('admin', 'University Administrator')], max_length=20)),
+                ('role', models.CharField(choices=[('student', 'Student'), ('coordinator', 'LEAP Coordinator'), ('supervisor', 'Academic Supervisor'), ('organization', 'Host Organization'), ('admin', 'LEAP Administrator')], max_length=20)),
                 ('phone', models.CharField(blank=True, max_length=32)),
                 ('avatar_color', models.CharField(default='#2563eb', max_length=32)),
                 ('active', models.BooleanField(default=True)),

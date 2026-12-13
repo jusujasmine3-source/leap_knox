@@ -38,6 +38,16 @@ class DashboardView(APIView):
                 {"label": "Evaluations", "value": Evaluation.objects.filter(supervisor_id=user.pk).count()},
                 {"label": "Attendance records", "value": placements.aggregate(total=Count("attendance_records"))["total"] or 0},
             ]
+        elif user.role == "admin":
+            if not user.is_active:
+                raise PermissionDenied("An approved administrator account is required.")
+            stats = [
+                {"label": "Total users", "value": User.objects.count()},
+                {"label": "Students", "value": User.objects.filter(role="student").count()},
+                {"label": "Pending account approvals", "value": User.objects.filter(role="student", account_status="pending").count()},
+                {"label": "Open opportunities", "value": Opportunity.objects.filter(status="open").count()},
+                {"label": "Placements", "value": Placement.objects.count()},
+            ]
         elif user.role == "coordinator":
             coordinator = getattr(user, "coordinator_profile", None)
             if not coordinator or not coordinator.staff_department:

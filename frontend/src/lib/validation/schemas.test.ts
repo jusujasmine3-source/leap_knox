@@ -1,10 +1,11 @@
-import { describe, it, expect } from "vitest";
+﻿import { describe, it, expect } from "vitest";
 import {
   loginSchema,
   registerSchema,
   opportunitySchema,
   applicationSchema,
   reportSchema,
+  setupAdminSchema,
 } from "./schemas";
 
 describe("Zod validation schemas", () => {
@@ -46,8 +47,8 @@ describe("Zod validation schemas", () => {
         department: "Computing",
         programme: "Software Engineering",
         academicLevel: "Level 4",
-        password: "password123",
-        confirmPassword: "password123",
+        password: "password1234",
+        confirmPassword: "password1234",
       });
       expect(result.success).toBe(true);
     });
@@ -61,7 +62,7 @@ describe("Zod validation schemas", () => {
         department: "Computing",
         programme: "Software Engineering",
         academicLevel: "Level 4",
-        password: "password123",
+        password: "password1234",
         confirmPassword: "different",
       });
       expect(result.success).toBe(false);
@@ -165,6 +166,62 @@ describe("Zod validation schemas", () => {
         content: "Short",
       });
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe("setupAdminSchema", () => {
+    const base = {
+      fullName: "Kadi Lansana",
+      email: "admin@leap-university.edu",
+      password: "Str0ng!Pass1234",
+      confirmPassword: "Str0ng!Pass1234",
+    };
+
+    it("accepts a valid administrator setup submission", () => {
+      const result = setupAdminSchema.safeParse(base);
+      expect(result.success).toBe(true);
+    });
+
+    it("rejects a missing full name", () => {
+      const result = setupAdminSchema.safeParse({ ...base, fullName: "" });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.path.includes("fullName"))).toBe(true);
+      }
+    });
+
+    it("rejects an invalid email", () => {
+      const result = setupAdminSchema.safeParse({ ...base, email: "not-an-email" });
+      expect(result.success).toBe(false);
+    });
+
+    it("rejects a password shorter than 12 characters", () => {
+      const result = setupAdminSchema.safeParse({
+        ...base,
+        password: "Short1!",
+        confirmPassword: "Short1!",
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it("rejects a password missing a symbol", () => {
+      const result = setupAdminSchema.safeParse({
+        ...base,
+        password: "Str0ngPass1234",
+        confirmPassword: "Str0ngPass1234",
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it("rejects mismatched password confirmation", () => {
+      const result = setupAdminSchema.safeParse({
+        ...base,
+        confirmPassword: "Str0ng!Pass1235",
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.path.includes("confirmPassword"))).toBe(true);
+      }
     });
   });
 

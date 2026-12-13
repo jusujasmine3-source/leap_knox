@@ -43,8 +43,8 @@ export default function CoordinatorPlacements() {
     enabled: !!user,
   });
   const { data: supervisors = [] } = useQuery({
-    queryKey: ["coordinatorSupervisors", user?.id],
-    queryFn: () => api.supervisors.listForCoordinator(user!.id),
+    queryKey: ["coordinatorSupervisors"],
+    queryFn: () => api.supervisors.listForCoordinator(),
     enabled: !!user,
   });
 

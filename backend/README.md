@@ -63,16 +63,11 @@ migrations and maps only the existing tables.
    schema-compatible database. Do not run `migrate` to create the protected
    domain tables.
 
-A no-database system check is also possible by overriding the environment for
-that one command (`DATABASE_URL` blanked, SQLite fallback scoped to checks
-only — SQLite is not a substitute for PostgreSQL compatibility or API
-testing):
+A normal system check requires real Supabase or other approved PostgreSQL
+configuration. SQLite is disabled for normal and test application startup.
+Do not use an empty database configuration to bypass this safety check.
 
 ```powershell
-$env:DATABASE_URL = ""
-$env:DJANGO_DEBUG = "true"
-$env:DJANGO_ALLOW_SQLITE_FALLBACK = "true"
-$env:DJANGO_SECRET_KEY = "local-system-check-only-secret"
 python manage.py check
 ```
 
@@ -100,7 +95,26 @@ for the validation record.
 
 Selecting `leap_backend.supabase_settings` is the explicit opt-in for a remote
 database and must only be done in an authorized deployment environment, never
-for local development or testing:
+for local development or testing.
+
+The backend accepts either `DATABASE_URL` or the separate `DB_*` variables:
+
+- `DB_NAME`
+- `DB_USER`
+- `DB_PASSWORD`
+- `DB_HOST`
+- `DB_PORT`
+- `DB_SSLMODE`
+- `DB_CONN_MAX_AGE`
+- `DB_CONNECT_TIMEOUT`
+
+Use the Supabase Dashboard Database settings to obtain the host, role, database
+name, port, and password. Session Pooler generally uses port `5432`; Transaction
+Pooler generally uses port `6543`. Use `sslmode=require`. Never commit actual
+credentials.
+
+Copy the placeholders into `backend/.env`, populate them manually, and then
+select the Supabase settings module:
 
 ```powershell
 $env:DJANGO_SETTINGS_MODULE = "leap_backend.supabase_settings"
